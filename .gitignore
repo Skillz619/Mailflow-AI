@@ -7,18 +7,58 @@ yarn-error.log*
 pnpm-debug.log*
 lerna-debug.log*
 
+# Dependencies
 node_modules
 dist
 dist-ssr
+
+# Environment variables & secrets
 *.local
+.env.local
+.env
+.env.*.local
+.env.save
+.env.backup
+*.env
+*secret*
+credentials.json
+secrets.json
+
+# Database files
+*.db
+*.sqlite
+*.sqlite3
+
+# Docker overrides
+docker-compose.override.yml
+
+# Python (if applicable)
+venv/
+__pycache__/
+*.pyc
+*.pyo
+*.py[cod]
+
+# ML Models (too large for git)
+email-intel-service/priority_model/
+*.safetensors
+*.pt
+*.pth
+*.bin
+email-intel-service/*.log
+email-intel-service/feedback_log.json
 
 # Editor directories and files
 .vscode/*
 !.vscode/extensions.json
 .idea
+*.swp
+*.swo
 .DS_Store
+Thumbs.db
 *.suo
 *.ntvs*
 *.njsproj
 *.sln
 *.sw?
+.env.save

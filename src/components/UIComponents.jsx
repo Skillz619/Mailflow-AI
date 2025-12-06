@@ -1,7 +1,8 @@
 import React from 'react';
 import { useEmail } from '../context/EmailContext';
 import { CONFIG } from '../config';
-import { CheckCircle, XCircle, AlertCircle, X, ChevronLeft, ChevronRight, AlertTriangle, Mail, Calendar } from 'lucide-react';
+import { CheckCircle, XCircle, AlertCircle, X, ChevronLeft, ChevronRight, AlertTriangle, Mail, Calendar, RefreshCcw } from 'lucide-react';
+import { retrainEmailIntelligence } from '../utils/emailIntelligenceService';
 
 // Toast Component
 export function Toast() {
@@ -76,18 +77,61 @@ export function ConfirmDialog() {
 // Stats Banner Component
 export function StatsBanner() {
   const { state, dispatch, applyFilter } = useEmail();
-  const { emails } = state;
+  const { emails, sentEmails, draftEmails, spamEmails, trashEmails, allEmails } = state;
 
   const today = new Date().toDateString();
+
+  // Combine all known email pools (inbox, sent, drafts, spam, trash, all mail)
+  // and de-duplicate by ID so global stats match what Gmail shows.
+  const pools = [
+    ...(emails || []),
+    ...(sentEmails || []),
+    ...(draftEmails || []),
+    ...(spamEmails || []),
+    ...(trashEmails || []),
+    ...(allEmails || []),
+  ];
+  const seenIds = new Set();
+  const allKnownEmails = pools.filter((e) => {
+    if (!e?.id) return false;
+    if (seenIds.has(e.id)) return false;
+    seenIds.add(e.id);
+    return true;
+  });
+
   const stats = {
-    urgent: emails.filter(e => e.categories?.includes('urgent')).length,
-    unread: emails.filter(e => e.unread).length,
-    today: emails.filter(e => new Date(e.date).toDateString() === today).length
+    urgent: allKnownEmails.filter((e) => e.categories?.includes('urgent')).length,
+    unread: allKnownEmails.filter((e) => e.unread).length,
+    today: allKnownEmails.filter((e) => new Date(e.date).toDateString() === today).length,
   };
 
   const handleStatClick = (filter) => {
     dispatch({ type: 'SET_FILTER', payload: filter });
     setTimeout(applyFilter, 0);
+  };
+
+  const handleRetrainClick = async (e) => {
+    e.stopPropagation();
+    
+    // Show loading toast
+    dispatch({
+      type: 'SHOW_TOAST',
+      payload: {
+        message: 'Requesting AI model retrain...',
+        type: 'info',
+      },
+    });
+    
+    const ok = await retrainEmailIntelligence('incremental');
+    dispatch({
+      type: 'SHOW_TOAST',
+      payload: {
+        message: ok
+          ? '✅ AI model retraining started! This may take a few minutes.'
+          : '❌ Could not contact email intelligence service. Make sure it\'s running on port 8000.',
+        type: ok ? 'success' : 'error',
+      },
+    });
   };
 
   return (
@@ -130,6 +174,15 @@ export function StatsBanner() {
           <span className="stat-label">TODAY</span>
         </div>
       </div>
+      <button
+        className="stat-retrain-btn"
+        type="button"
+        onClick={handleRetrainClick}
+        title="Retrain AI models on latest feedback"
+      >
+        <RefreshCcw size={16} />
+        <span>Retrain AI</span>
+      </button>
     </div>
   );
 }
@@ -179,12 +232,34 @@ export function Pagination() {
 // AI Response Panel Component
 export function AIResponsePanel() {
   const { state, dispatch } = useEmail();
-  const { aiResponse } = state;
+  const { aiResponse, emails, sentEmails, draftEmails, spamEmails, trashEmails, allEmails } = state;
 
   if (!aiResponse) return null;
 
+  const handleClick = (e) => {
+    const link = e.target.closest('.ai-email-link');
+    if (!link) return;
+    e.preventDefault();
+
+    const emailId = link.getAttribute('data-email-id');
+    if (!emailId) return;
+
+    const pools = [
+      ...(emails || []),
+      ...(sentEmails || []),
+      ...(draftEmails || []),
+      ...(spamEmails || []),
+      ...(trashEmails || []),
+      ...(allEmails || []),
+    ];
+    const email = pools.find((msg) => msg.id === emailId);
+    if (!email) return;
+
+    dispatch({ type: 'SHOW_EMAIL_MODAL', payload: email });
+  };
+
   return (
-    <div className="ai-response-panel active">
+    <div className="ai-response-panel active" onClick={handleClick}>
       <div className="ai-response-header">
         <div className="ai-response-icon">⚡</div>
         <span>AI Assistant</span>

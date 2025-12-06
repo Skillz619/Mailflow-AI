@@ -1,0 +1,87 @@
+version: "3.9"
+
+services:
+  redis:
+    image: redis:7-alpine
+    container_name: mailflow-redis
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis-data:/data
+    command: redis-server --appendonly yes
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+
+  postgres:
+    image: postgres:15-alpine
+    container_name: mailflow-postgres
+    environment:
+      POSTGRES_USER: ${DB_USER:-postgres}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-postgres}
+      POSTGRES_DB: ${DB_NAME:-mailflow}
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USER:-postgres}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  proxy:
+    build:
+      context: .
+      dockerfile: gmail-proxy-service/Dockerfile
+    container_name: mailflow-proxy
+    depends_on:
+      - redis
+      - postgres
+    ports:
+      - "3001:3001"
+    environment:
+      - PROXY_PORT=3001
+      - REDIS_URL=redis://redis:6379
+      - FRONTEND_URL=http://localhost:5173
+      # PostgreSQL: Use DATABASE_URL if provided (cloud), otherwise use local postgres
+      - DATABASE_URL=${DATABASE_URL:-postgresql://${DB_USER:-postgres}:${DB_PASSWORD:-postgres}@postgres:5432/${DB_NAME:-mailflow}}
+      - DB_USER=${DB_USER:-postgres}
+      - DB_PASSWORD=${DB_PASSWORD:-postgres}
+      - DB_HOST=${DB_HOST:-postgres}
+      - DB_PORT=${DB_PORT:-5432}
+      - DB_NAME=${DB_NAME:-mailflow}
+      - DB_SSL=${DB_SSL:-false}
+      # Allow self-signed certificates for cloud databases (Supabase)
+      - NODE_TLS_REJECT_UNAUTHORIZED=${NODE_TLS_REJECT_UNAUTHORIZED:-0}
+    restart: unless-stopped
+
+  intel:
+    build:
+      context: .
+      dockerfile: email-intel-service/Dockerfile
+    container_name: mailflow-intel
+    ports:
+      - "8000:8000"
+
+  frontend:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: mailflow-frontend
+    depends_on:
+      - intel
+      - proxy
+    ports:
+      - "5173:4173"
+    environment:
+      # Pass through your keys; replace with real values or use an .env file
+      - VITE_GEMINI_API_KEY=${VITE_GEMINI_API_KEY}
+      - VITE_EMAIL_INTELLIGENCE_API_BASE=http://intel:8000
+      - VITE_GMAIL_PROXY_URL=http://proxy:3001
+
+volumes:
+  redis-data:
+  postgres-data:
