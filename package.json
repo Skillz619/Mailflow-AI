@@ -7,7 +7,10 @@
     "dev": "vite",
     "build": "vite build",
     "lint": "eslint .",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "setup": "npm install && echo '✅ Frontend dependencies installed! Now run: cd email-intel-service && pip install -r requirements.txt'",
+    "start:frontend": "npm run dev",
+    "start:ai": "cd email-intel-service && python -m uvicorn main:app --reload --host 0.0.0.0 --port 8000"
   },
   "dependencies": {
     "lucide-react": "^0.555.0",

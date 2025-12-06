@@ -5,7 +5,7 @@ import { generateEmailWithAI, generateSubjectWithAI } from '../utils/aiService';
 import { formatDateFull, isValidEmail } from '../utils/helpers';
 import { 
   X, Minus, Send, Trash2, Zap, Bold, Italic, Underline, 
-  Paperclip, Smile, Loader
+  Paperclip, Smile, Loader, Clock, Calendar
 } from 'lucide-react';
 
 const AI_SUGGESTIONS = [
@@ -29,6 +29,9 @@ export default function ComposeModal() {
   const [aiPrompt, setAiPrompt] = useState('');
   const [isGenerating, setIsGenerating] = useState(false);
   const [isSending, setIsSending] = useState(false);
+  const [isScheduled, setIsScheduled] = useState(false);
+  const [scheduleDate, setScheduleDate] = useState('');
+  const [scheduleTime, setScheduleTime] = useState('');
 
   // Initialize form when modal opens
   useEffect(() => {
@@ -48,6 +51,9 @@ export default function ComposeModal() {
         setBody('');
       }
       setAiPrompt('');
+      setIsScheduled(false);
+      setScheduleDate('');
+      setScheduleTime('');
     }
   }, [showComposeModal, replyTo, forwardEmail]);
 
@@ -96,6 +102,41 @@ export default function ComposeModal() {
     
     if (!body.trim()) {
       showToast('Please enter a message body', 'error');
+      return;
+    }
+
+    if (isScheduled) {
+      if (!scheduleDate || !scheduleTime) {
+        showToast('Please select both date and time for scheduling', 'error');
+        return;
+      }
+      
+      const scheduledDateTime = new Date(`${scheduleDate}T${scheduleTime}`);
+      const now = new Date();
+      
+      if (scheduledDateTime <= now) {
+        showToast('Scheduled time must be in the future', 'error');
+        return;
+      }
+      
+      // Store scheduled email in localStorage (in production, use backend)
+      const scheduledEmails = JSON.parse(localStorage.getItem('scheduledEmails') || '[]');
+      const newScheduledEmail = {
+        id: Date.now().toString(),
+        to,
+        cc,
+        subject,
+        body,
+        scheduledFor: scheduledDateTime.toISOString(),
+        createdAt: new Date().toISOString()
+      };
+      scheduledEmails.push(newScheduledEmail);
+      localStorage.setItem('scheduledEmails', JSON.stringify(scheduledEmails));
+      
+      const dateStr = scheduledDateTime.toLocaleDateString();
+      const timeStr = scheduledDateTime.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+      showToast(`📅 Email scheduled for ${dateStr} at ${timeStr}`, 'success');
+      dispatch({ type: 'HIDE_COMPOSE_MODAL' });
       return;
     }
 
@@ -190,6 +231,44 @@ export default function ComposeModal() {
           </div>
         </div>
 
+        {/* Schedule Email Section */}
+        <div className="schedule-section">
+          <div className="schedule-toggle">
+            <button 
+              className={`schedule-btn ${isScheduled ? 'active' : ''}`}
+              onClick={() => setIsScheduled(!isScheduled)}
+              title="Schedule Email"
+            >
+              <Clock size={16} />
+              <span>{isScheduled ? 'Cancel Schedule' : 'Schedule Send'}</span>
+            </button>
+          </div>
+          
+          {isScheduled && (
+            <div className="schedule-inputs">
+              <div className="schedule-input-group">
+                <Calendar size={16} className="input-icon" />
+                <input
+                  type="date"
+                  value={scheduleDate}
+                  onChange={(e) => setScheduleDate(e.target.value)}
+                  min={new Date().toISOString().split('T')[0]}
+                  className="schedule-date-input"
+                />
+              </div>
+              <div className="schedule-input-group">
+                <Clock size={16} className="input-icon" />
+                <input
+                  type="time"
+                  value={scheduleTime}
+                  onChange={(e) => setScheduleTime(e.target.value)}
+                  className="schedule-time-input"
+                />
+              </div>
+            </div>
+          )}
+        </div>
+
         <div className="ai-writer-section">
           <div className="ai-writer-header">
             <Zap size={16} />
@@ -275,12 +354,12 @@ export default function ComposeModal() {
               {isSending ? (
                 <>
                   <Loader size={16} className="spin" />
-                  Sending...
+                  {isScheduled ? 'Scheduling...' : 'Sending...'}
                 </>
               ) : (
                 <>
-                  <Send size={16} />
-                  Send
+                  {isScheduled ? <Clock size={16} /> : <Send size={16} />}
+                  {isScheduled ? 'Schedule' : 'Send'}
                 </>
               )}
             </button>

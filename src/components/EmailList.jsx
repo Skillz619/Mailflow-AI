@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useRef } from 'react';
 import { useEmail } from '../context/EmailContext';
 import { useGmailAPI } from '../hooks/useGmailAPI';
 import { CONFIG } from '../config';
@@ -14,14 +14,40 @@ export default function EmailList() {
     selectedEmails, 
     currentPage, 
     currentFilter,
-    isLoading 
+    isLoading,
+    totalPages,
+    emailsWithScheduledMeetings,
   } = state;
 
   const isTrashView = currentFilter === 'trash';
+  const listRef = useRef(null);
   
   const start = (currentPage - 1) * CONFIG.EMAILS_PER_PAGE;
   const end = start + CONFIG.EMAILS_PER_PAGE;
-  const emailsToShow = filteredEmails.slice(start, end);
+  const emailsToShow = filteredEmails.slice(0, end);
+
+  const getSummaryPreview = (email) => {
+    if (!email.summary) return email.snippet;
+    const text = email.summary.replace(/<[^>]+>/g, ' ');
+    return text.replace(/\s+/g, ' ').trim();
+  };
+
+  useEffect(() => {
+    const el = listRef.current;
+    if (!el) return;
+
+    const handleScroll = () => {
+      const { scrollTop, clientHeight, scrollHeight } = el;
+      if (scrollTop + clientHeight >= scrollHeight - 80) {
+        if (currentPage < totalPages) {
+          dispatch({ type: 'SET_PAGE', payload: currentPage + 1 });
+        }
+      }
+    };
+
+    el.addEventListener('scroll', handleScroll);
+    return () => el.removeEventListener('scroll', handleScroll);
+  }, [currentPage, totalPages, dispatch]);
 
   const handleEmailClick = (email) => {
     dispatch({ type: 'SHOW_EMAIL_MODAL', payload: email });
@@ -77,7 +103,7 @@ export default function EmailList() {
   }
 
   return (
-    <div className="email-list">
+    <div className="email-list" ref={listRef}>
       {emailsToShow.map((email, index) => (
         <div
           key={email.id}
@@ -109,14 +135,29 @@ export default function EmailList() {
           
           <div className="email-body">
             <div className="email-header">
-              <span className="email-sender">{email.from}</span>
+              <div className="email-header-left">
+                {email.unread && <span className="unread-dot" />}
+                <span className="email-sender">{email.from}</span>
+              </div>
               <span className="email-time">{formatDate(email.date)}</span>
             </div>
-            <div className="email-subject">{email.subject}</div>
-            <div className="email-preview">{email.snippet}</div>
+            <div className="email-subject">
+              {email.subject}
+              {email.priority && (
+                <span className={`priority-chip priority-${email.priority}`}>
+                  {email.priority.toUpperCase()}
+                </span>
+              )}
+            </div>
+            <div className="email-preview">
+              {getSummaryPreview(email) || email.snippet}
+            </div>
             <div className="email-tags">
               {isTrashView && (
                 <span className="email-tag trash-tag">TRASH</span>
+              )}
+              {emailsWithScheduledMeetings?.has(email.id) && (
+                <span className="email-tag meeting-scheduled">MEETING SCHEDULED</span>
               )}
               {email.categories?.map(cat => (
                 <span key={cat} className={`email-tag ${cat}`}>{cat}</span>
